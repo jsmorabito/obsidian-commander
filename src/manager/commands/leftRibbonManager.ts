@@ -34,6 +34,8 @@ export default class LeftRibbonManager extends CommandManagerBase {
 	private followTimer: number | undefined;
 	private settleTimer: number | undefined;
 	private orderListeners = new Set<() => void>();
+	/** The ribbon's buttons as they were when a pointer last went down on it. */
+	private pressedOrder: Element[] | undefined;
 	/** Pairs hidden by their mode that should return to their old slot, not the end. */
 	private returning = new Set<CommandIconPair>();
 
@@ -255,18 +257,41 @@ export default class LeftRibbonManager extends CommandManagerBase {
 		const original = ribbon.onChange;
 		let active = true;
 		const patched = (persist: boolean): void => {
-			// A drop leaves Obsidian's item list one slot off from where the button
-			// was dropped on screen, and it redraws from that list. Trust the
-			// screen: the button lands exactly where the user let go of it.
-			if (active && persist && !this.persisting) this.syncItemsToScreen();
+			// A drag on the ribbon itself leaves Obsidian's item list out of step
+			// with where the button was dropped, so the screen is right. A reorder
+			// from Settings -> Interface is the opposite: the list is right and the
+			// screen is not redrawn yet, so it must not be touched.
+			if (active && persist && !this.persisting && this.draggedOnRibbon()) {
+				this.syncItemsToScreen();
+			}
+			this.pressedOrder = undefined;
 			original.call(ribbon, persist);
 			if (active && persist && !this.persisting) void this.syncOrderFromRibbon();
 		};
 		ribbon.onChange = patched;
+		const container = ribbon.ribbonItemsEl;
+		if (container) {
+			// Capture phase: seen even if Obsidian's drag handler stops the event.
+			this.plugin.registerDomEvent(
+				container,
+				"pointerdown",
+				() => (this.pressedOrder = Array.from(container.children)),
+				{ capture: true }
+			);
+		}
 		this.plugin.register(() => {
 			active = false;
 			if (ribbon.onChange === patched) ribbon.onChange = original;
 		});
+	}
+
+	/** True when the buttons on screen moved since a pointer went down on them. */
+	private draggedOnRibbon(): boolean {
+		const container = this.plugin.app.workspace.leftRibbon.ribbonItemsEl;
+		const before = this.pressedOrder;
+		if (!container || !before) return false;
+		const now = Array.from(container.children);
+		return now.length === before.length && now.some((c, i) => c !== before[i]);
 	}
 
 	/** Our pairs that have a live button, in the order they appear in the ribbon. */

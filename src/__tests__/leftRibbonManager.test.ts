@@ -20,6 +20,7 @@ interface Harness {
 	layoutReady: Array<() => void>;
 	changes: boolean[];
 	changeItems: string[][];
+	redrawOnChange: { enabled: boolean };
 	workspaces: { activeWorkspace: string };
 }
 
@@ -43,6 +44,7 @@ function makeHarness(leftRibbon: CommandIconPair[]): Harness {
 	const layoutReady: Array<() => void> = [];
 	const changes: boolean[] = [];
 	const changeItems: string[][] = [];
+	const redrawOnChange = { enabled: false };
 	const workspaces = { activeWorkspace: "" };
 
 	const plugin = {
@@ -59,6 +61,7 @@ function makeHarness(leftRibbon: CommandIconPair[]): Harness {
 				leftRibbon: { items, ribbonItemsEl, onChange: (p: boolean) => {
 					changes.push(p);
 					changeItems.push(items.map((i) => i.title));
+					if (redrawOnChange.enabled) ribbonItemsEl.append(...items.map((i) => i.buttonEl));
 				} },
 				onLayoutReady: (cb: () => void) => layoutReady.push(cb),
 				on: (name: string, cb: (...a: unknown[]) => void) => {
@@ -75,11 +78,13 @@ function makeHarness(leftRibbon: CommandIconPair[]): Harness {
 			return buttonEl;
 		},
 		register: (fn: () => void) => unloaders.push(fn),
+		registerDomEvent: (el: HTMLElement, type: string, cb: () => void, options?: { capture: boolean }) =>
+			el.addEventListener(type, cb, options),
 		registerEvent: () => undefined,
 		saveSettings: async () => undefined,
 	} as unknown as CommanderPlugin;
 
-	return { plugin, items, ribbonItemsEl, unloaders, events, executed, layoutReady, changes, changeItems, workspaces };
+	return { plugin, items, ribbonItemsEl, unloaders, events, executed, layoutReady, changes, changeItems, redrawOnChange, workspaces };
 }
 
 function fireLayoutChange(events: Record<string, Array<(...a: unknown[]) => void>>): void {
@@ -519,25 +524,36 @@ describe("LeftRibbonManager", () => {
 		expect(h.items.map((i) => i.title)).toEqual(labels(h));
 	});
 
-	it("makes Obsidian's item list match the screen before it saves a drop", () => {
-		const pairs = [
-			pair({ icon: "star", name: "Star" }),
-			pair({ icon: "home", name: "Home" }),
-			pair({ icon: "x", name: "Close" }),
-		];
+	it("keeps a reorder made in Obsidian's ribbon settings, before the ribbon is redrawn", async () => {
+		const pairs = [pair({ icon: "star", name: "Star" }), pair({ icon: "home", name: "Home" })];
 		const h = makeHarness(pairs);
+		for (const title of ["Other a", "Other b"]) {
+			const buttonEl = document.createElement("div");
+			buttonEl.setAttribute("aria-label", title);
+			h.ribbonItemsEl.appendChild(buttonEl);
+			h.items.push({ icon: "x", title, buttonEl, onClick: () => undefined });
+		}
 		new LeftRibbonManager(h.plugin);
 		settle(h);
-		const byTitle = (t: string): HTMLElement => h.items.find((i) => i.title === t)!.buttonEl;
+		h.redrawOnChange.enabled = true; // like Obsidian: redraw from the item list
+		const fire = async (): Promise<void> => {
+			(h.plugin.app.workspace.leftRibbon as unknown as { onChange: (p: boolean) => void }).onChange(true);
+			await Promise.resolve();
+		};
+		// Obsidian's settings list reorders the item list first, then calls onChange(true).
+		const move = (title: string, to: number): void => {
+			const [item] = h.items.splice(h.items.findIndex((i) => i.title === title), 1);
+			h.items.splice(to, 0, item);
+		};
 
-		// The user dropped Star at the very end on screen; Obsidian's list has it
-		// one slot too high.
-		h.ribbonItemsEl.append(byTitle("Star"));
-		const star = h.items.shift()!;
-		h.items.splice(1, 0, star); // [Home, Star, Close]
-		(h.plugin.app.workspace.leftRibbon as unknown as { onChange: (p: boolean) => void }).onChange(true);
+		move("Home", 0);
+		await fire();
+		expect(labels(h)).toEqual(["Home", "Other a", "Other b", "Star"]);
+		expect(pairs.map((p) => p.name)).toEqual(["Home", "Star"]);
 
-		expect(h.changeItems.at(-1)).toEqual(["Home", "Close", "Star"]);
+		move("Other b", 0);
+		await fire();
+		expect(labels(h)).toEqual(["Other b", "Home", "Other a", "Star"]);
 	});
 
 	it("remembers where its buttons were when turned off and restores them when turned on", () => {
@@ -638,6 +654,41 @@ describe("LeftRibbonManager", () => {
 
 		expect(labels(h)).toEqual(["Foreign a", "Star"]);
 		expect(h.changes).toEqual([]);
+	});
+
+	it("trusts the screen for a drag on the ribbon itself, even to the very bottom", () => {
+		const pairs = [
+			pair({ icon: "star", name: "Star" }),
+			pair({ icon: "home", name: "Home" }),
+			pair({ icon: "x", name: "Close" }),
+		];
+		const h = makeHarness(pairs);
+		new LeftRibbonManager(h.plugin);
+		settle(h);
+		const byTitle = (t: string): HTMLElement => h.items.find((i) => i.title === t)!.buttonEl;
+
+		// Press on a ribbon button, drop it at the end; the list is one slot short.
+		byTitle("Star").dispatchEvent(new Event("pointerdown", { bubbles: true }));
+		h.ribbonItemsEl.append(byTitle("Star"));
+		const star = h.items.shift()!;
+		h.items.splice(1, 0, star); // [Home, Star, Close]
+		(h.plugin.app.workspace.leftRibbon as unknown as { onChange: (p: boolean) => void }).onChange(true);
+
+		expect(h.changeItems.at(-1)).toEqual(["Home", "Close", "Star"]);
+	});
+
+	it("leaves the item list alone when a press on the ribbon moved nothing", () => {
+		const pairs = [pair({ icon: "star", name: "Star" }), pair({ icon: "home", name: "Home" })];
+		const h = makeHarness(pairs);
+		new LeftRibbonManager(h.plugin);
+		settle(h);
+
+		// A plain click on a button, then a reorder made in Obsidian's settings.
+		h.items[0].buttonEl.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+		h.items.reverse();
+		(h.plugin.app.workspace.leftRibbon as unknown as { onChange: (p: boolean) => void }).onChange(true);
+
+		expect(h.changeItems.at(-1)).toEqual(["Home", "Star"]);
 	});
 
 	it("removes all icons via the single unload cleanup", () => {
