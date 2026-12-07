@@ -1,6 +1,6 @@
 {
 	"name": "cmdr",
-	"version": "0.7.1",
+	"version": "0.7.2",
 	"description": "Customize your workspace by adding commands /everywhere/.",
 	"main": "main.js",
 	"scripts": {
