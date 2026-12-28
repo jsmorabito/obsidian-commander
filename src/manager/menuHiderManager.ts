@@ -102,7 +102,7 @@ export function titleMatches(title: string, matchers: Matcher[]): boolean {
 }
 
 type TaggedMenu = Menu & {
-	__cmdrMenuScope?: MenuScope;
+	__cmdrMenuScopes?: MenuScope[];
 	__cmdrMenuFiltered?: boolean;
 };
 type StampedItem = MenuItem & {
@@ -149,9 +149,13 @@ export default class MenuHiderManager {
 	/**
 	 * Mark a menu as belonging to a scope. Called from the `editor-menu` /
 	 * `file-menu` workspace events, which hand us the menu before it is shown.
+	 *
+	 * A menu can have both scopes: right-clicking a link in the editor fires
+	 * `file-menu` and then `editor-menu` with the same menu (issue #223).
 	 */
 	public tag(menu: Menu, scope: MenuScope): void {
-		(menu as TaggedMenu).__cmdrMenuScope = scope;
+		const scopes = ((menu as TaggedMenu).__cmdrMenuScopes ??= []);
+		if (!scopes.includes(scope)) scopes.push(scope);
 	}
 
 	/** Titles seen in this menu scope this session, sorted. */
@@ -206,14 +210,14 @@ export default class MenuHiderManager {
 	}
 
 	/** Walk up the submenu chain to the nearest tagged ancestor. */
-	private resolveScope(menu: Menu): MenuScope | null {
+	private resolveScopes(menu: Menu): MenuScope[] {
 		let current: Menu | null | undefined = menu;
 		for (let hops = 0; current && hops < 32; hops++) {
-			const scope = (current as TaggedMenu).__cmdrMenuScope;
-			if (scope) return scope;
+			const scopes = (current as TaggedMenu).__cmdrMenuScopes;
+			if (scopes) return scopes;
 			current = current.parentMenu ?? null;
 		}
-		return null;
+		return [];
 	}
 
 	private titleOf(item: MenuItem): string {
@@ -233,16 +237,17 @@ export default class MenuHiderManager {
 		const tagged = menu as TaggedMenu;
 		if (tagged.__cmdrMenuFiltered) return;
 
-		const scope = this.resolveScope(menu);
-		if (!scope) return;
+		const scopes = this.resolveScopes(menu);
+		if (scopes.length === 0) return;
 		tagged.__cmdrMenuFiltered = true;
 
 		const items = menu.items;
 		if (!items) return;
 
-		this.recordSeen(scope, this.itemTitles(menu));
+		const titles = this.itemTitles(menu);
+		for (const scope of scopes) this.recordSeen(scope, titles);
 
-		const matchers = this.matchers[scope];
+		const matchers = scopes.flatMap((scope) => this.matchers[scope]);
 		if (matchers.length === 0) return;
 
 		let changed = false;

@@ -1,8 +1,11 @@
-import { describe, it, expect } from "vitest";
-import {
+import { afterEach, beforeEach, describe, it, expect } from "vitest";
+import { Menu, MenuItem } from "obsidian";
+import CommanderPlugin from "../main";
+import MenuHiderManager, {
 	compileMatchers,
 	isInvalidPattern,
 	isSlashWrapped,
+	MenuScope,
 	titleMatches,
 } from "../manager/menuHiderManager";
 
@@ -95,5 +98,113 @@ describe("isSlashWrapped", () => {
 		expect(isSlashWrapped("Copy")).toBe(false);
 		expect(isSlashWrapped("/only-one-slash")).toBe(false);
 		expect(isSlashWrapped("/bad/flags-x")).toBe(false);
+	});
+});
+
+describe("MenuHiderManager", () => {
+	const SEPARATOR = "---";
+	let cleanups: (() => void)[];
+
+	beforeEach(() => {
+		cleanups = [];
+	});
+
+	afterEach(() => {
+		// Undo the patches on Menu and MenuItem.
+		for (const cleanup of cleanups) cleanup();
+	});
+
+	function createManager(
+		hide: Partial<Record<MenuScope, string[]>>
+	): MenuHiderManager {
+		return new MenuHiderManager({
+			settings: {
+				hide: { editorMenuItems: [], fileMenuItems: [], ...hide },
+			},
+			register: (cleanup: () => void) => cleanups.push(cleanup),
+		} as unknown as CommanderPlugin);
+	}
+
+	function createMenu(titles: string[], parentMenu?: Menu): Menu {
+		const items = titles.map((title) => {
+			if (title === SEPARATOR) return {};
+			const item = new (MenuItem as unknown as new () => MenuItem)();
+			item.setTitle(title);
+			return item;
+		});
+		return Object.assign(new Menu(), { items, parentMenu });
+	}
+
+	/** Show the menu and return the titles that are left in it. */
+	function show(menu: Menu): string[] {
+		menu.showAtMouseEvent(new MouseEvent("contextmenu"));
+		return (menu.items as { __cmdrMenuItemTitle?: string }[]).map(
+			(item) => item.__cmdrMenuItemTitle ?? SEPARATOR
+		);
+	}
+
+	// Right-clicking a link in the editor fires `file-menu` and then
+	// `editor-menu` with the same menu (issue #223).
+	it.each<[string, MenuScope[]]>([
+		["file-menu, then editor-menu", ["fileMenuItems", "editorMenuItems"]],
+		["editor-menu, then file-menu", ["editorMenuItems", "fileMenuItems"]],
+	])("applies both hide lists to a menu from %s", (_name, scopes) => {
+		const manager = createManager({
+			editorMenuItems: ["Paste"],
+			fileMenuItems: ["Rename"],
+		});
+		const menu = createMenu(["Open", "Rename", SEPARATOR, "Copy", "Paste"]);
+		for (const scope of scopes) manager.tag(menu, scope);
+
+		expect(show(menu)).toEqual(["Open", SEPARATOR, "Copy"]);
+	});
+
+	it("applies both hide lists to a submenu of such a menu", () => {
+		const manager = createManager({
+			editorMenuItems: ["Paste"],
+			fileMenuItems: ["Rename"],
+		});
+		const parent = createMenu(["More"]);
+		manager.tag(parent, "fileMenuItems");
+		manager.tag(parent, "editorMenuItems");
+
+		expect(show(createMenu(["Rename", "Copy", "Paste"], parent))).toEqual([
+			"Copy",
+		]);
+	});
+
+	it("lists the titles of such a menu for both scopes", () => {
+		const manager = createManager({});
+		const menu = createMenu(["Rename", "Copy"]);
+		manager.tag(menu, "fileMenuItems");
+		manager.tag(menu, "editorMenuItems");
+		show(menu);
+
+		expect(manager.getSeen("fileMenuItems")).toEqual(["Copy", "Rename"]);
+		expect(manager.getSeen("editorMenuItems")).toEqual(["Copy", "Rename"]);
+	});
+
+	it.each<[MenuScope, string[]]>([
+		["fileMenuItems", ["Copy", "Paste"]],
+		["editorMenuItems", ["Rename", "Copy"]],
+	])("applies only its own list to a menu tagged %s", (scope, expected) => {
+		const manager = createManager({
+			editorMenuItems: ["Paste"],
+			fileMenuItems: ["Rename"],
+		});
+		const menu = createMenu(["Rename", "Copy", "Paste"]);
+		manager.tag(menu, scope);
+
+		expect(show(menu)).toEqual(expected);
+	});
+
+	it("leaves an untagged menu alone", () => {
+		const manager = createManager({ fileMenuItems: ["Rename"] });
+
+		expect(show(createMenu(["Rename", "Copy"]))).toEqual([
+			"Rename",
+			"Copy",
+		]);
+		expect(manager.getSeen("fileMenuItems")).toEqual([]);
 	});
 });
