@@ -27,6 +27,14 @@ describe("updateStyles", () => {
 		expect(s.getPropertyValue("--at-row-count")).toBe("1");
 		expect(s.getPropertyValue("--at-spacing")).toBe("4px");
 		expect(s.getPropertyValue("--at-offset")).toBe("0px");
+		expect(s.getPropertyValue("--at-toolbar-height")).toBe("52px");
+	});
+
+	it("sizes the toolbar from row height, row count and spacing", () => {
+		updateStyles({ ...defaultSettings, rowHeight: 40, rowCount: 3 });
+		expect(
+			document.body.style.getPropertyValue("--at-toolbar-height")
+		).toBe("124px");
 	});
 
 	it("adds AT-row class when columnLayout is false", () => {
@@ -67,6 +75,7 @@ describe("removeStyles", () => {
 		expect(s.getPropertyValue("--at-row-count")).toBe("");
 		expect(s.getPropertyValue("--at-spacing")).toBe("");
 		expect(s.getPropertyValue("--at-offset")).toBe("");
+		expect(s.getPropertyValue("--at-toolbar-height")).toBe("");
 	});
 
 	it("removes layout classes set by updateStyles", () => {

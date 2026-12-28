@@ -171,6 +171,10 @@ export function updateStyles(settings: AdvancedToolbarSettings): void {
 	s.setProperty("--at-row-count", settings.rowCount.toString());
 	s.setProperty("--at-spacing", settings.spacing + "px");
 	s.setProperty("--at-offset", settings.heightOffset + "px");
+	s.setProperty(
+		"--at-toolbar-height",
+		(settings.rowHeight ?? 48) * settings.rowCount + settings.spacing + "px"
+	);
 	c.toggle("AT-multirow", settings.rowCount > 1);
 	c.toggle("AT-row", !settings.columnLayout);
 	c.toggle("AT-column", settings.columnLayout);
@@ -184,6 +188,7 @@ export function removeStyles(): void {
 	s.removeProperty("--at-row-count");
 	s.removeProperty("--at-spacing");
 	s.removeProperty("--at-offset");
+	s.removeProperty("--at-toolbar-height");
 	s.removeProperty("--cmdr-spacing");
 	c.remove("cmdr-custom-spacing");
 	c.remove("AT-multirow");

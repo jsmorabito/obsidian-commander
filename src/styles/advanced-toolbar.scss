@@ -11,17 +11,44 @@
 		flex-flow: column wrap;
 	}
 }
+// Obsidian positions the toolbar itself and reserves room for it (spacer or
+// editor inset) from --mobile-toolbar-height. Don't change its `position`: an
+// in-flow toolbar gets that room reserved twice (#234).
 .is-mobile {
 	.mobile-toolbar {
-		position: sticky !important;
-		z-index: 5;
-		margin-bottom: var(--at-offset);
+		// Bottom offset. Obsidian anchors the toolbar by `top`, or by `bottom`
+		// in the side-rail layout; each margin covers one of the two.
+		margin-top: calc(-1 * var(--at-offset, 0px));
+		margin-bottom: var(--at-offset, 0px);
 		padding-bottom: 0 !important;
 	}
 
 	.mobile-toolbar-spacer {
-		height: 0px;
+		height: calc(var(--mobile-toolbar-height) + var(--at-offset, 0px));
 	}
+
+	.cm-scroller.mod-toolbar-inset {
+		margin-bottom: calc(
+			var(--mobile-toolbar-height) + var(--at-offset, 0px)
+		);
+	}
+
+	// Keeps note titles and properties clear of an offset toolbar while editing.
+	.mod-toolbar-padded {
+		scroll-padding-bottom: calc(
+			var(--mobile-toolbar-height) + var(--autoscroll-padding) +
+				var(--at-offset, 0px)
+		);
+	}
+}
+// Tell Obsidian how tall the toolbar really is. --at-toolbar-height is set in
+// px by updateStyles because Obsidian parses this value as a number.
+// Not in the side-rail layout, where the toolbar isn't at the bottom.
+body.is-mobile.AT-multirow:not(.has-leading-rail, .has-trailing-rail) {
+	--mobile-toolbar-height: var(--at-toolbar-height);
+}
+body.is-mobile.AT-no-toolbar {
+	--mobile-toolbar-height: 0px;
 }
 .AT-always-shown {
 	.is-pinned {
@@ -43,16 +70,11 @@
 	height: var(--at-button-height);
 	min-width: var(--at-button-width);
 }
-.AT-multirow {
-	.mobile-toolbar {
-		height: calc(
-			var(--at-button-height) * var(--at-row-count) + var(--at-spacing)
-		) !important;
-	}
+// The side-rail layout is vertical, so it keeps Obsidian's own height.
+.AT-multirow:not(.has-leading-rail, .has-trailing-rail) {
+	.mobile-toolbar,
 	.mobile-toolbar-options-list {
-		height: calc(
-			var(--at-button-height) * var(--at-row-count) + var(--at-spacing)
-		) !important;
+		height: var(--at-toolbar-height) !important;
 	}
 }
 .AT-no-toolbar {
