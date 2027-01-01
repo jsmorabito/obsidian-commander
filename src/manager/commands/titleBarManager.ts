@@ -44,7 +44,7 @@ export default class TitleBarManager extends CommandManagerBase {
 			this.addBtn.style.setProperty("--icon-size", `12px`);
 			setIcon(this.addBtn, "plus");
 			this.addBtn.onclick = async (): Promise<void> => {
-				const pair = await chooseNewCommand(this.plugin);
+				const pair = await chooseNewCommand(this.plugin, this.pairs);
 				await this.addCommand(pair);
 				this.reorder();
 			};

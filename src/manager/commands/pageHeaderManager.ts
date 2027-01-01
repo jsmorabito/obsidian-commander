@@ -62,7 +62,9 @@ export default class PageHeaderManager extends CommandManagerBase {
 		if (!(view instanceof ItemView)) return;
 		if (this.buttons.get(view)?.has(id)) return;
 		const buttonIcon = view.addAction("plus", t("Add new"), async () => {
-			await this.addCommand(await chooseNewCommand(this.plugin));
+			await this.addCommand(
+				await chooseNewCommand(this.plugin, this.pairs)
+			);
 		});
 		buttonIcon.addClasses(["cmdr", id]);
 		if (!this.buttons.has(view)) this.buttons.set(view, new Map());

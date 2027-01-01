@@ -1,15 +1,20 @@
 import { Command, setIcon, FuzzySuggestModal, FuzzyMatch } from "obsidian";
 import t from "src/l10n";
 import CommanderPlugin from "src/main";
+import { CommandIconPair } from "src/types";
 
 export default class AddCommandModal extends FuzzySuggestModal<Command> {
 	private plugin: CommanderPlugin;
 	private commands: Command[];
 
-	public constructor(plugin: CommanderPlugin) {
+	/** Commands already in `existing` (the location being added to) are not offered. */
+	public constructor(plugin: CommanderPlugin, existing: CommandIconPair[] = []) {
 		super(plugin.app);
 		this.plugin = plugin;
-		this.commands = Object.values(plugin.app.commands.commands);
+		const taken = new Set(existing.map((pair) => pair.id));
+		this.commands = Object.values(plugin.app.commands.commands).filter(
+			(command) => !taken.has(command.id)
+		);
 		this.setPlaceholder(t("Choose a Command to add"));
 
 		this.setInstructions([

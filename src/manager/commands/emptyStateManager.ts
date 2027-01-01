@@ -105,7 +105,9 @@ export default class EmptyStateManager extends CommandManagerBase {
 		}
 		if (this.plugin.settings.showAddCommand) {
 			createPill(list, "plus", t("Add new"), async () => {
-				await this.addCommand(await chooseNewCommand(this.plugin));
+				await this.addCommand(
+					await chooseNewCommand(this.plugin, this.pairs)
+				);
 			});
 		}
 	}
