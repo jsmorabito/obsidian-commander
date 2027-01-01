@@ -158,7 +158,7 @@ abstract class Base extends CommandManagerBase {
 					.setSection("cmdr")
 					.onClick(async () => {
 						try {
-							const pair = await chooseNewCommand(plugin);
+							const pair = await chooseNewCommand(plugin, commandList);
 							commandList.push(pair);
 							await plugin.saveSettings();
 						} catch {

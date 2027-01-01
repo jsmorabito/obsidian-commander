@@ -204,7 +204,7 @@ export function commandListDefinition(
 			name: t("Add command"),
 			action: (): void => {
 				void (async (): Promise<void> => {
-					const pair = await chooseNewCommand(plugin);
+					const pair = await chooseNewCommand(plugin, manager.pairs);
 					await manager.addCommand(pair);
 					await manager.reorder();
 					update();

@@ -49,7 +49,8 @@ export default class StatusBarManager extends CommandManagerBase {
 								.setIcon("command")
 								.onClick(async () => {
 									const pair = await chooseNewCommand(
-										this.plugin
+										this.plugin,
+										this.pairs
 									);
 									await this.addCommand(pair);
 								});
@@ -61,7 +62,7 @@ export default class StatusBarManager extends CommandManagerBase {
 			this.plugin.register(() => this.addBtn.remove());
 			setIcon(this.addBtn, "plus");
 			this.addBtn.onclick = async (): Promise<void> => {
-				const pair = await chooseNewCommand(this.plugin);
+				const pair = await chooseNewCommand(this.plugin, this.pairs);
 				await this.addCommand(pair);
 				this.reorder();
 			};

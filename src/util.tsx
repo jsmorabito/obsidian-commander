@@ -16,12 +16,14 @@ import confetti from "canvas-confetti";
  * It creates a modal, waits for the user to select a command, and then creates another modal to wait
  * for the user to select an icon
  * @param {CommanderPlugin} plugin - The plugin that is calling the modal.
+ * @param {CommandIconPair[]} existing - The commands the location already has; they are not offered again.
  * @returns {CommandIconPair}
  */
 export async function chooseNewCommand(
-	plugin: CommanderPlugin
+	plugin: CommanderPlugin,
+	existing: CommandIconPair[]
 ): Promise<CommandIconPair> {
-	const command = await new AddCommandModal(plugin).awaitSelection();
+	const command = await new AddCommandModal(plugin, existing).awaitSelection();
 
 	let icon;
 	if (!(Object.prototype.hasOwnProperty.call(command, "icon") as boolean)) {

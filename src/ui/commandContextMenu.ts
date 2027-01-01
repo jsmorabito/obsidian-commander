@@ -23,7 +23,9 @@ export function showCommandContextMenu(
 			item.setTitle(t("Add command"))
 				.setIcon("command")
 				.onClick(async () => {
-					await manager.addCommand(await chooseNewCommand(plugin));
+					await manager.addCommand(
+						await chooseNewCommand(plugin, manager.pairs)
+					);
 				});
 		})
 		.addSeparator()
